@@ -47,7 +47,6 @@ public final class WebSubTracingUtil {
     private static final List<String> TRACE_HEADERS = List.of(TRACEPARENT, "tracestate", "baggage");
     private static final String NATIVE_EVENT_SIZE = "WebSubEventSize";
     private static final BString FIELD_HEADERS = StringUtils.fromString("headers");
-    private static final BString FIELD_CONTENT_TYPE = StringUtils.fromString("contentType");
 
     private WebSubTracingUtil() {
     }
@@ -80,7 +79,7 @@ public final class WebSubTracingUtil {
             ObserverContext context;
             if (tracing) {
                 Map<String, String> headers = headersOf(message);
-                context = new WebSubDeliveryObserverContext(spanTags(observer, message, headers, request));
+                context = new WebSubDeliveryObserverContext(spanTags(observer, handlerName, headers, request));
                 Map<String, String> traceContext = traceHeadersOf(headers);
                 if (!traceContext.isEmpty()) {
                     // used only when there is no parent span
@@ -89,7 +88,7 @@ public final class WebSubTracingUtil {
             } else {
                 context = new ObserverContext();
             }
-            observer.tagRuntimeContext(context, handlerName);
+            observer.tagRuntimeContext(context);
             if (current != null && (!tracing || current.getSpan() != null)) {
                 context.setParent(current);
             }
@@ -124,9 +123,11 @@ public final class WebSubTracingUtil {
         }
     }
 
-    static Map<String, String> spanTags(WebSubEventObserver observer, BMap<BString, Object> message,
+    static Map<String, String> spanTags(WebSubEventObserver observer, String handlerName,
                                         Map<String, String> headers, BObject request) {
         Map<String, String> tags = new HashMap<>();
+        // The handler name goes on the span only, so it stays off the runtime's handler metrics
+        tags.put(WebSubObservabilityConstants.TAG_HANDLER_NAME, handlerName);
         tags.put(WebSubObservabilityConstants.TAG_SERVER_ADDRESS, observer.getServerAddress());
         tags.put(WebSubObservabilityConstants.TAG_SERVER_PORT, observer.getServerPort());
         tags.put(WebSubObservabilityConstants.TAG_DESTINATION_KIND,
@@ -140,9 +141,6 @@ public final class WebSubTracingUtil {
         if (size != null) {
             tags.put(WebSubObservabilityConstants.TAG_EVENT_SIZE, String.valueOf(size));
         }
-        String contentType = message != null && message.get(FIELD_CONTENT_TYPE) instanceof BString value
-                ? value.getValue() : headers.get(WebSubObservabilityConstants.HEADER_CONTENT_TYPE);
-        putIfPresent(tags, WebSubObservabilityConstants.TAG_EVENT_CONTENT_TYPE, contentType);
         putIfPresent(tags, WebSubObservabilityConstants.TAG_EVENT_ID,
                 headers.get(WebSubObservabilityConstants.HEADER_CLOUDEVENTS_ID));
         return tags;

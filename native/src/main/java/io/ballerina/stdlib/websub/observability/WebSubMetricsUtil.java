@@ -28,7 +28,6 @@ import org.slf4j.LoggerFactory;
 
 import java.net.InetAddress;
 import java.time.Duration;
-import java.util.function.DoubleSupplier;
 
 import static io.ballerina.stdlib.websub.observability.WebSubObservabilityConstants.NONE;
 
@@ -46,7 +45,6 @@ final class WebSubMetricsUtil {
             .build();
     // A gauge built with no statistic config is emitted as one series; the default config emits twelve
     private static final StatisticConfig[] NO_STATISTICS = new StatisticConfig[0];
-    private static final LinkExpiryGauges LINK_EXPIRY_GAUGES = new LinkExpiryGauges(DefaultMetricRegistry::getInstance);
 
     private static volatile String instanceUrl;
     private static volatile boolean instanceUrlResolved;
@@ -144,52 +142,6 @@ final class WebSubMetricsUtil {
             }
         } catch (Throwable t) {
             log.debug("Failed to report the links active metric", t);
-        }
-    }
-
-    static void reportLinkTransition(WebSubEventObserverContext observerContext, String transition,
-                                     String errorType) {
-        if (!ObserveUtils.isMetricsEnabled()) {
-            return;
-        }
-        try {
-            observerContext.addTag(WebSubObservabilityConstants.TAG_LINK_KIND,
-                    WebSubObservabilityConstants.LINK_SUBSCRIPTION);
-            observerContext.addTag(WebSubObservabilityConstants.TAG_LINK_TRANSITION, transition);
-            observerContext.addTag(WebSubObservabilityConstants.TAG_ERROR_TYPE, errorType != null ? errorType : NONE);
-            DefaultMetricRegistry.getInstance().counter(new MetricId(
-                    WebSubObservabilityConstants.METRIC_LINK_TRANSITIONS[0],
-                    WebSubObservabilityConstants.METRIC_LINK_TRANSITIONS[1],
-                    observerContext.getAllTags())).increment();
-        } catch (Throwable t) {
-            log.debug("Failed to report the link transitions metric", t);
-        }
-    }
-
-    static LinkExpiryGauges.Owner registerLinkExpiry(WebSubEventObserverContext observerContext,
-                                                     DoubleSupplier expirySeconds) {
-        if (!ObserveUtils.isMetricsEnabled()) {
-            return null;
-        }
-        try {
-            observerContext.addTag(WebSubObservabilityConstants.TAG_LINK_KIND,
-                    WebSubObservabilityConstants.LINK_SUBSCRIPTION);
-            return LINK_EXPIRY_GAUGES.register(new MetricId(WebSubObservabilityConstants.METRIC_LINK_EXPIRY[0],
-                    WebSubObservabilityConstants.METRIC_LINK_EXPIRY[1], observerContext.getAllTags()), expirySeconds);
-        } catch (Throwable t) {
-            log.debug("Failed to register the link expiry metric", t);
-            return null;
-        }
-    }
-
-    static void unregister(LinkExpiryGauges.Owner owner) {
-        if (owner == null) {
-            return;
-        }
-        try {
-            LINK_EXPIRY_GAUGES.unregister(owner);
-        } catch (Throwable t) {
-            log.debug("Failed to unregister the link expiry metric", t);
         }
     }
 }

@@ -56,10 +56,9 @@ public final class WebSubEventObserver {
 
     private LinkState linkState = LinkState.NONE;
     // null when the hub granted no lease
-    private volatile Instant expiresAt;
+    private Instant expiresAt;
     // the tags event_links_active was incremented with, so the same series is decremented
     private WebSubEventObserverContext linkContext;
-    private LinkExpiryGauges.Owner expiryGauge;
     private ScheduledFuture<?> expiryCheck;
     // identifies the current expiry check, so a replaced check that still runs does nothing
     private long expiryCheckId;
@@ -102,7 +101,6 @@ public final class WebSubEventObserver {
                 WebSubMetricsUtil.reportLinksActive(linkContext, -1);
                 linkContext = context();
                 WebSubMetricsUtil.reportLinksActive(linkContext, 1);
-                registerExpiryGauge();
             }
         }
     }
@@ -164,7 +162,6 @@ public final class WebSubEventObserver {
             linkContext = context();
             WebSubMetricsUtil.reportLinksActive(linkContext, 1);
         }
-        registerExpiryGauge();
         scheduleExpiryCheck();
     }
 
@@ -206,7 +203,6 @@ public final class WebSubEventObserver {
         if (expireIfLapsed(clock.instant())) {
             expiryCheck = null;
             WebSubMetricsUtil.reportLinksActive(linkContext, -1);
-            WebSubMetricsUtil.reportLinkTransition(context(), WebSubObservabilityConstants.TRANSITION_EXPIRED, NONE);
         } else {
             // The timer can run before the wall clock reaches the deadline, for example after a clock change
             scheduleExpiryCheck();
@@ -243,8 +239,6 @@ public final class WebSubEventObserver {
             WebSubMetricsUtil.reportLinksActive(linkContext, -1);
         }
         cancelExpiryCheck();
-        WebSubMetricsUtil.unregister(expiryGauge);
-        expiryGauge = null;
         expiresAt = null;
     }
 
@@ -252,24 +246,8 @@ public final class WebSubEventObserver {
         return linkState == LinkState.ACTIVE;
     }
 
-    double expirySeconds() {
-        return expirySeconds(clock.instant());
-    }
-
-    // Negative once the lease has run out, NaN when the hub granted none
-    double expirySeconds(Instant now) {
-        Instant deadline = expiresAt;
-        return deadline == null ? Double.NaN : Duration.between(now, deadline).toMillis() / 1000.0;
-    }
-
-    private void registerExpiryGauge() {
-        WebSubMetricsUtil.unregister(expiryGauge);
-        expiryGauge = expiresAt == null ? null
-                : WebSubMetricsUtil.registerLinkExpiry(context(), this::expirySeconds);
-    }
-
     // The runtime reads these tags when it records the handler run
-    void tagRuntimeContext(ObserverContext context, String handlerName) {
+    void tagRuntimeContext(ObserverContext context) {
         if (context == null) {
             return;
         }
@@ -277,7 +255,6 @@ public final class WebSubEventObserver {
         context.addTag(WebSubObservabilityConstants.TAG_PROTOCOL, WebSubObservabilityConstants.PROTOCOL_HTTP_WEBHOOK);
         context.addTag(WebSubObservabilityConstants.TAG_TYPE, WebSubObservabilityConstants.TYPE_LISTENER);
         context.addTag(WebSubObservabilityConstants.TAG_DESTINATION_TEMPLATE, target.destination());
-        context.addTag(WebSubObservabilityConstants.TAG_HANDLER_NAME, handlerName);
         String instanceUrl = WebSubMetricsUtil.getInstanceUrl();
         if (instanceUrl != null) {
             context.addTag(WebSubObservabilityConstants.TAG_INSTANCE_URL, instanceUrl);

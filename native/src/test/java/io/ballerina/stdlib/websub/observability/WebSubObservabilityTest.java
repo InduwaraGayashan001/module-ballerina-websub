@@ -19,10 +19,6 @@
 package io.ballerina.stdlib.websub.observability;
 
 import io.ballerina.runtime.observability.ObserverContext;
-import io.ballerina.runtime.observability.metrics.MetricId;
-import io.ballerina.runtime.observability.metrics.MetricRegistry;
-import io.ballerina.runtime.observability.metrics.Tag;
-import io.ballerina.runtime.observability.metrics.noop.NoOpMetricProvider;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -35,7 +31,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 
 /**
@@ -129,7 +124,6 @@ public class WebSubObservabilityTest {
         // The hub verifying an active subscription again is not a new link, and the lease runs from now
         Assert.assertFalse(observer.verify(T0.plusSeconds(30), 60L));
         Assert.assertTrue(observer.isLinkActive());
-        Assert.assertEquals(observer.expirySeconds(T0.plusSeconds(30)), 60.0);
         Assert.assertFalse(observer.expireIfLapsed(T0.plusSeconds(60)));
         Assert.assertTrue(observer.expireIfLapsed(T0.plusSeconds(90)));
     }
@@ -150,31 +144,13 @@ public class WebSubObservabilityTest {
     }
 
     @Test
-    public void testExpirySeconds() {
-        WebSubEventObserver observer = new WebSubEventObserver(true);
-        Assert.assertTrue(Double.isNaN(observer.expirySeconds(T0)));
-        observer.verify(T0, 60L);
-        Assert.assertEquals(observer.expirySeconds(T0.plusSeconds(15)), 45.0);
-        Assert.assertEquals(observer.expirySeconds(T0.plusSeconds(75)), -15.0);
-    }
-
-    @Test
     public void testLeaseWithoutExpiry() {
         WebSubEventObserver observer = new WebSubEventObserver(true);
         observer.verify(T0, null);
         Assert.assertTrue(observer.isLinkActive());
-        Assert.assertTrue(Double.isNaN(observer.expirySeconds(T0)));
         Assert.assertFalse(observer.expireIfLapsed(T0.plusSeconds(1_000_000)));
         observer.verify(T0, 0L);
-        Assert.assertTrue(Double.isNaN(observer.expirySeconds(T0)));
-    }
-
-    @Test
-    public void testOversizedLeaseIsCapped() {
-        WebSubEventObserver observer = new WebSubEventObserver(true);
-        Assert.assertTrue(observer.verify(T0, Long.MAX_VALUE));
-        Assert.assertTrue(observer.isLinkActive());
-        Assert.assertEquals(observer.expirySeconds(T0), (double) WebSubEventObserver.MAX_LEASE_SECONDS);
+        Assert.assertFalse(observer.expireIfLapsed(T0.plusSeconds(1_000_000)));
     }
 
     @Test
@@ -239,28 +215,6 @@ public class WebSubObservabilityTest {
     }
 
     @Test
-    public void testSubscribersShareTheExpirySeries() {
-        MetricRegistry registry = new MetricRegistry(new NoOpMetricProvider());
-        LinkExpiryGauges gauges = new LinkExpiryGauges(() -> registry);
-        MetricId id = new MetricId("event_link_expiry_seconds", "", Set.of(Tag.of("link.kind", "subscription")));
-        LinkExpiryGauges.Owner first = gauges.register(id, () -> 30.0);
-        LinkExpiryGauges.Owner second = gauges.register(id, () -> 10.0);
-        Assert.assertEquals(registry.getAllMetrics().length, 1);
-        Assert.assertEquals(first.seriesValue(), 10.0);
-        // The series stays while another subscriber owns it, and reports what remains
-        gauges.unregister(second);
-        Assert.assertNotNull(registry.lookup(id));
-        Assert.assertEquals(first.seriesValue(), 30.0);
-        gauges.unregister(second);
-        Assert.assertNotNull(registry.lookup(id));
-        gauges.unregister(first);
-        Assert.assertNull(registry.lookup(id));
-        LinkExpiryGauges.Owner third = gauges.register(id, () -> Double.NaN);
-        Assert.assertNotNull(registry.lookup(id));
-        Assert.assertTrue(Double.isNaN(third.seriesValue()));
-    }
-
-    @Test
     public void testSubscriptionAfterUnsubscription() {
         WebSubEventObserver observer = new WebSubEventObserver(true);
         observer.verify(T0, 60L);
@@ -302,20 +256,21 @@ public class WebSubObservabilityTest {
         WebSubEventObserver observer = new WebSubEventObserver(false);
         observer.target("http://localhost:9191/hub", "orders");
         ObserverContext context = new ObserverContext();
-        observer.tagRuntimeContext(context, "onEventNotification");
+        observer.tagRuntimeContext(context);
         Assert.assertEquals(context.getTag("module").getValue(), "websub");
         Assert.assertEquals(context.getTag("protocol").getValue(), "http_webhook");
         Assert.assertEquals(context.getTag("type").getValue(), "listener");
         Assert.assertEquals(context.getTag("destination.template").getValue(), "orders");
-        Assert.assertEquals(context.getTag("handler.name").getValue(), "onEventNotification");
+        Assert.assertNull(context.getTag("handler.name"));
     }
 
     @Test
     public void testSpanTags() {
         WebSubEventObserver observer = new WebSubEventObserver(false);
         observer.target("http://localhost:9191/hub", "orders");
-        Map<String, String> tags = WebSubTracingUtil.spanTags(observer, null,
-                Map.of("ce-id", "evt-1", "content-type", "application/json"), null);
+        Map<String, String> tags = WebSubTracingUtil.spanTags(observer, "onEventNotification",
+                Map.of("ce-id", "evt-1"), null);
+        Assert.assertEquals(tags.get("handler.name"), "onEventNotification");
         Assert.assertEquals(tags.get("server.address"), "localhost");
         Assert.assertEquals(tags.get("server.port"), "9191");
         Assert.assertEquals(tags.get("destination.name"), "orders");

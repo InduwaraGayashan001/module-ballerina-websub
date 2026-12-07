@@ -30,10 +30,6 @@ final class WebSubObservabilityConstants {
             "event_internal_operation_duration_seconds", "Time taken by calls the connector makes on its own"};
     static final String[] METRIC_LINKS_ACTIVE = {
             "event_links_active", "Verified WebSub subscriptions whose lease has not run out"};
-    static final String[] METRIC_LINK_TRANSITIONS = {
-            "event_link_transitions_total", "Expiries of WebSub subscriptions whose lease ran out"};
-    static final String[] METRIC_LINK_EXPIRY = {
-            "event_link_expiry_seconds", "Seconds until the verified lease of a WebSub subscription runs out"};
 
     static final String TAG_ERROR_TYPE = "error.type";
     static final String TAG_SERVER_ADDRESS = "server.address";
@@ -58,12 +54,10 @@ final class WebSubObservabilityConstants {
     static final String TAG_EVENT_TYPE = "event.type";
     static final String TAG_EVENT_BACKFILL = "event.backfill";
     static final String TAG_LINK_KIND = "link.kind";
-    static final String TAG_LINK_TRANSITION = "link.transition";
     static final String TAG_OPERATION_TYPE = "operation.type";
 
     static final String TAG_EVENT_ID = "event.id";
     static final String TAG_EVENT_SIZE = "event.size";
-    static final String TAG_EVENT_CONTENT_TYPE = "event.content_type";
 
     static final String NONE = "none";
     static final String OTHER_ERROR = "_OTHER";
@@ -88,14 +82,12 @@ final class WebSubObservabilityConstants {
     static final String OUTCOME_RELEASED = "released";
 
     static final String LINK_SUBSCRIPTION = "subscription";
-    static final String TRANSITION_EXPIRED = "expired";
 
     static final String PORT_HTTP = "80";
     static final String PORT_HTTPS = "443";
 
     // WebSub gives a notification no id; a hub that follows the CloudEvents HTTP binding sends one in this header
     static final String HEADER_CLOUDEVENTS_ID = "ce-id";
-    static final String HEADER_CONTENT_TYPE = "content-type";
 
     private WebSubObservabilityConstants() {
     }
