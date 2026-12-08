@@ -19,6 +19,9 @@
 <!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd" >
 
 <suite name="BallerinaWebSubNativeTests">
+    <listeners>
+        <listener class-name="io.ballerina.stdlib.websub.observability.MetricsEnabledListener"/>
+    </listeners>
     <test name="ObservabilityTests">
         <classes>
             <class name="io.ballerina.stdlib.websub.NativeSubscriptionObserverTest"/>

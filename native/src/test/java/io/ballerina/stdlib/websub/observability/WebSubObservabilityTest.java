@@ -18,7 +18,11 @@
 
 package io.ballerina.stdlib.websub.observability;
 
+import io.ballerina.runtime.observability.ObserveUtils;
 import io.ballerina.runtime.observability.ObserverContext;
+import io.ballerina.runtime.observability.metrics.DefaultMetricRegistry;
+import io.ballerina.runtime.observability.metrics.MetricRegistry;
+import io.ballerina.runtime.observability.metrics.noop.NoOpMetricProvider;
 import org.testng.Assert;
 import org.testng.annotations.Test;
 
@@ -235,11 +239,26 @@ public class WebSubObservabilityTest {
 
     @Test
     public void testDisabledObserverRecordsNothing() {
-        WebSubEventObserver observer = new WebSubEventObserver(false);
-        observer.verified(60L);
-        observer.received(10);
-        observer.settled(202, true);
-        Assert.assertFalse(observer.isLinkActive());
+        Assert.assertTrue(ObserveUtils.isMetricsEnabled(), "metrics must be on for this test to mean anything");
+        MetricRegistry previous = DefaultMetricRegistry.getInstance();
+        MetricRegistry registry = new MetricRegistry(new NoOpMetricProvider());
+        DefaultMetricRegistry.setInstance(registry);
+        try {
+            WebSubEventObserver observer = new WebSubEventObserver(false);
+            observer.verified(60L);
+            observer.received(10);
+            observer.settled(202, true);
+            Assert.assertFalse(observer.isLinkActive());
+            Assert.assertEquals(registry.getAllMetrics().length, 0);
+            // The same calls on an enabled observer do record, so the check above can fail
+            WebSubEventObserver enabled = new WebSubEventObserver(true);
+            enabled.received(10);
+            enabled.settled(202, true);
+            Assert.assertTrue(registry.getAllMetrics().length > 0);
+            enabled.closed();
+        } finally {
+            DefaultMetricRegistry.setInstance(previous);
+        }
     }
 
     @Test
